@@ -1,6 +1,6 @@
 # Swiggy Care Copilot
 
-**Current status:** Part A (repository setup, raw data generation, audit/EDA, cleaning, and feature engineering) is complete; Parts B–F are planned.
+**Current status:** Part A is complete; Part B prototyping notebooks are in place and Part B–F modules are in progress/planned.
 
 ## Overview
 
@@ -44,7 +44,7 @@ swiggy-care-copilot/
 ├── data/
 │   ├── raw/                        # orders.csv, tickets.csv, policies.md
 │   └── processed/                  # orders_clean.csv, high_value_fences.json, orders_features.csv
-├── notebooks/                      # Part A exploration notebooks (01–03, optional)
+├── notebooks/                      # Exploration notebooks (01–05: Part A & Part B, optional)
 ├── src/
 │   ├── __init__.py
 │   ├── generate_data.py            # Part A (unchanged generator)
