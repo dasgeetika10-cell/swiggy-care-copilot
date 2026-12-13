@@ -1,0 +1,8 @@
+{
+  "q1": 245.0,
+  "q3": 429.0,
+  "iqr": 184.0,
+  "lower_fence": -31.0,
+  "upper_fence": 705.0,
+  "flagged_count": 410
+}
