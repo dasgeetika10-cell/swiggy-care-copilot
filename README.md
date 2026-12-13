@@ -44,7 +44,7 @@ swiggy-care-copilot/
 ├── data/
 │   ├── raw/                        # orders.csv, tickets.csv, policies.md
 │   └── processed/                  # orders_clean.csv, high_value_fences.json, orders_features.csv
-├── notebooks/                      # .gitkeep placeholder (optional exploration)
+├── notebooks/                      # Part A exploration notebooks (01–03, optional)
 ├── src/
 │   ├── __init__.py
 │   ├── generate_data.py            # Part A (unchanged generator)
