@@ -1,15 +1,14 @@
 # Swiggy Care Copilot
 
-**Current status:** Part A is complete; Part B prototyping notebooks are in place and Part B–F modules are in progress/planned.
+**Current status:** Parts A and B are complete; Parts C–F are planned.
 
 ## Overview
 
-Swiggy Care Copilot is a local Python system built on synthetic food-delivery care data. Currently Part A is implemented (raw generation, data audit, EDA, cleaning, and feature engineering); Parts B–F are planned to:
-1. Flag delivered orders with high refund risk (`Part B`),
-2. Route incoming customer care tickets into six operational categories (`Part C`),
-3. Retrieve and quote the exact policy section from the care policy handbook using a deterministic mock LLM (`Part D`),
-4. Combine order tools, policy retrieval, and bounded session memory in a single agent (`Part E`), and
-5. Serve predictions, ticket triage, and grounded policy Q&A over a local FastAPI service (`Part F`).
+Swiggy Care Copilot is a local Python system built on synthetic food-delivery care data. Currently Parts A and B are implemented (raw generation, audit/EDA, cleaning, feature engineering, customer segmentation, refund-risk modelling, and inference); Parts C–F are planned to:
+1. Route incoming customer care tickets into six operational categories (`Part C`),
+2. Retrieve and quote the exact policy section from the care policy handbook using a deterministic mock LLM (`Part D`),
+3. Combine order tools, policy retrieval, and bounded session memory in a single agent (`Part E`), and
+4. Serve predictions, ticket triage, and grounded policy Q&A over a local FastAPI service (`Part F`).
 
 All data is synthetic and runs entirely locally on CPU with no paid APIs or external services.
 
@@ -30,9 +29,12 @@ Run the commands below in order from the repository root:
 .\.venv\Scripts\python.exe src/generate_data.py
 .\.venv\Scripts\python.exe -m src.data
 .\.venv\Scripts\python.exe -m src.features
+.\.venv\Scripts\python.exe -m src.segments
+.\.venv\Scripts\python.exe -m src.train
+.\.venv\Scripts\python.exe -m src.predict
 ```
 
-(Additional commands for Parts B–F will be appended as each Part is implemented.)
+(Additional commands for Parts C–F will be appended as each Part is implemented.)
 
 ## Repository layout
 
@@ -43,27 +45,28 @@ swiggy-care-copilot/
 ├── app.py                          # Part A health scaffold (Part F API planned)
 ├── data/
 │   ├── raw/                        # orders.csv, tickets.csv, policies.md
-│   └── processed/                  # orders_clean.csv, high_value_fences.json, orders_features.csv
+│   └── processed/                  # orders_clean.csv, high_value_fences.json, orders_features.csv, customer_segments.csv, orders_model.csv, orders_predictions.csv
 ├── notebooks/                      # Exploration notebooks (01–05: Part A & Part B, optional)
 ├── src/
 │   ├── __init__.py
 │   ├── generate_data.py            # Part A (unchanged generator)
 │   ├── data.py                     # Part A (audit, EDA, cleaning)
 │   ├── features.py                 # Part A (feature engineering)
-│   ├── segments.py                 # Part B (planned)
-│   ├── train.py                    # Part B (planned)
-│   ├── predict.py                  # Parts B & F (planned)
+│   ├── segments.py                 # Part B (customer segmentation)
+│   ├── train.py                    # Part B (training, tuning, evaluation)
+│   ├── predict.py                  # Parts B & F (single & batch scoring)
 │   ├── text.py                     # Part C (planned)
 │   ├── rag.py                      # Part D (planned)
 │   ├── llm.py                      # Part D (planned)
 │   ├── tools.py                    # Part E (planned)
 │   ├── memory.py                   # Part E (planned)
 │   └── agent.py                    # Part E (planned)
-├── models/                         # Parts B & C artifacts (planned)
+├── models/                         # segmenter.pkl, model_v1.pkl, model_v2.pkl, model_registry.md (Part C planned)
 ├── prompts/                        # Part D system_prompt.md (planned)
 └── docs/
     ├── data_audit.md               # Part A
-    └── eda_findings.md             # Part A (Parts B–F reports planned)
+    ├── eda_findings.md             # Part A
+    └── modelling_report.md         # Part B (Parts C–F reports planned)
 ```
 
 ## Versions used
