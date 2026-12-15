@@ -1,14 +1,13 @@
 # Swiggy Care Copilot
 
-**Current status:** Parts A and B are complete; Parts C–F are planned.
+**Current status:** Parts A, B, and C are complete; Parts D–F are planned.
 
 ## Overview
 
-Swiggy Care Copilot is a local Python system built on synthetic food-delivery care data. Currently Parts A and B are implemented (raw generation, audit/EDA, cleaning, feature engineering, customer segmentation, refund-risk modelling, and inference); Parts C–F are planned to:
-1. Route incoming customer care tickets into six operational categories (`Part C`),
-2. Retrieve and quote the exact policy section from the care policy handbook using a deterministic mock LLM (`Part D`),
-3. Combine order tools, policy retrieval, and bounded session memory in a single agent (`Part E`), and
-4. Serve predictions, ticket triage, and grounded policy Q&A over a local FastAPI service (`Part F`).
+Swiggy Care Copilot is a local Python system built on synthetic food-delivery care data. Currently Parts A, B, and C are implemented (raw generation, audit/EDA, cleaning, feature engineering, customer segmentation, refund-risk modelling/inference, and ticket text classification); Parts D–F are planned to:
+1. Retrieve and quote the exact policy section from the care policy handbook using a deterministic mock LLM (`Part D`),
+2. Combine order tools, policy retrieval, and bounded session memory in a single agent (`Part E`), and
+3. Serve predictions, ticket triage, and grounded policy Q&A over a local FastAPI service (`Part F`).
 
 All data is synthetic and runs entirely locally on CPU with no paid APIs or external services.
 
@@ -32,9 +31,10 @@ Run the commands below in order from the repository root:
 .\.venv\Scripts\python.exe -m src.segments
 .\.venv\Scripts\python.exe -m src.train
 .\.venv\Scripts\python.exe -m src.predict
+.\.venv\Scripts\python.exe -m src.text
 ```
 
-(Additional commands for Parts C–F will be appended as each Part is implemented.)
+(Additional commands for Parts D–F will be appended as each Part is implemented.)
 
 ## Repository layout
 
@@ -55,18 +55,19 @@ swiggy-care-copilot/
 │   ├── segments.py                 # Part B (customer segmentation)
 │   ├── train.py                    # Part B (training, tuning, evaluation)
 │   ├── predict.py                  # Parts B & F (single & batch scoring)
-│   ├── text.py                     # Part C (planned)
+│   ├── text.py                     # Part C (text cleaning, TF-IDF, MiniLM MLP)
 │   ├── rag.py                      # Part D (planned)
 │   ├── llm.py                      # Part D (planned)
 │   ├── tools.py                    # Part E (planned)
 │   ├── memory.py                   # Part E (planned)
 │   └── agent.py                    # Part E (planned)
-├── models/                         # segmenter.pkl, model_v1.pkl, model_v2.pkl, model_registry.md (Part C planned)
+├── models/                         # segmenter.pkl, model_v1.pkl, model_v2.pkl, ticket_tfidf_v1.pkl, ticket_mlp_v1.pt, model_registry.md
 ├── prompts/                        # Part D system_prompt.md (planned)
 └── docs/
     ├── data_audit.md               # Part A
     ├── eda_findings.md             # Part A
-    └── modelling_report.md         # Part B (Parts C–F reports planned)
+    ├── modelling_report.md         # Part B
+    └── text_report.md              # Part C (Parts D–F reports planned)
 ```
 
 ## Versions used
