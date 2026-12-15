@@ -7,12 +7,18 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Sequence
 
+import joblib
 import numpy as np
 import pandas as pd
 from nltk.stem import PorterStemmer
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, CountVectorizer, TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import classification_report, confusion_matrix, f1_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
 
 RAW_TICKETS_PATH = Path("data/raw/tickets.csv")
+TFIDF_MODEL_PATH = Path("models/ticket_tfidf_v1.pkl")
 
 _STEMMER = PorterStemmer()
 
@@ -99,7 +105,6 @@ def compute_corpus_stats(df: pd.DataFrame) -> dict[str, Any]:
     bow_zero_pct = 100.0 * (1.0 - bow_mat.nnz / bow_total)
     tfidf_zero_pct = 100.0 * (1.0 - tfidf_mat.nnz / tfidf_total)
 
-    # Pick a representative ticket containing 'refund' for manual step-by-step arithmetic
     refund_indices = [i for i, toks in enumerate(preprocessed_docs) if "refund" in toks]
     doc_idx = refund_indices[0]
     doc_toks = preprocessed_docs[doc_idx]
@@ -138,8 +143,81 @@ def compute_corpus_stats(df: pd.DataFrame) -> dict[str, Any]:
     }
 
 
+def split_tickets(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Create the deterministic stratified 80/20 split (720 train / 180 test)."""
+    train_df, test_df = train_test_split(
+        df,
+        test_size=0.2,
+        random_state=42,
+        stratify=df["category"],
+    )
+    return train_df.reset_index(drop=True), test_df.reset_index(drop=True)
+
+
+def evaluate_predictions(
+    y_true: Sequence[str], y_pred: Sequence[str], labels: list[str]
+) -> dict[str, Any]:
+    """Compute per-class precision/recall/F1, macro-F1, and 6x6 confusion matrix."""
+    report = classification_report(
+        y_true, y_pred, labels=labels, output_dict=True, zero_division=0
+    )
+    per_class = pd.DataFrame(
+        [
+            {
+                "category": cat,
+                "precision": float(report[cat]["precision"]),
+                "recall": float(report[cat]["recall"]),
+                "f1": float(report[cat]["f1-score"]),
+                "support": int(report[cat]["support"]),
+            }
+            for cat in labels
+        ]
+    )
+    cm = confusion_matrix(y_true, y_pred, labels=labels)
+    cm_df = pd.DataFrame(cm, index=labels, columns=labels)
+    macro_f1 = float(f1_score(y_true, y_pred, labels=labels, average="macro", zero_division=0))
+    return {"per_class": per_class, "macro_f1": macro_f1, "confusion_matrix": cm_df}
+
+
+def train_tfidf_classifier(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    labels: list[str],
+    model_path: Path = TFIDF_MODEL_PATH,
+) -> dict[str, Any]:
+    """Fit TF-IDF + LogisticRegression on training tickets only and save pipeline."""
+    pipe = Pipeline(
+        [
+            (
+                "tfidf",
+                TfidfVectorizer(
+                    tokenizer=preprocess,
+                    preprocessor=None,
+                    lowercase=False,
+                    token_pattern=None,
+                ),
+            ),
+            ("clf", LogisticRegression(max_iter=1000, random_state=42)),
+        ]
+    )
+    pipe.fit(train_df["ticket_text"].tolist(), train_df["category"].tolist())
+
+    model_path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(pipe, model_path)
+
+    test_pred = pipe.predict(test_df["ticket_text"].tolist())
+    test_prob = pipe.predict_proba(test_df["ticket_text"].tolist())
+    metrics = evaluate_predictions(test_df["category"].tolist(), test_pred, labels)
+    return {
+        "pipeline": pipe,
+        "test_pred": test_pred,
+        "test_prob": test_prob,
+        **metrics,
+    }
+
+
 def main() -> None:
-    """Verify cleaning invariants and print corpus exploration stats."""
+    """Verify cleaning invariants, corpus exploration stats, and Classifier 1 evaluation."""
     df = pd.read_csv(RAW_TICKETS_PATH)
     for raw in df["ticket_text"].tolist():
         toks = clean_text(raw)
@@ -151,22 +229,16 @@ def main() -> None:
     assert clean_text("late order #ORD000123") == ["late"]
 
     stats = compute_corpus_stats(df)
+    labels = sorted(df["category"].unique().tolist())
+    train_df, test_df = split_tickets(df)
+    tfidf_res = train_tfidf_classifier(train_df, test_df, labels)
+
     print("All 900 tickets passed clean_text audit.")
-    print("\n=== CLASS BALANCE ===")
-    print(stats["class_counts"].to_string())
-    print("\n=== BoW & TF-IDF MATRICES ===")
-    print("BoW vocab:", stats["bow_vocab_size"], "shape:", stats["bow_shape"], f"zeros: {stats['bow_zero_pct']:.2f}%")
-    print("TF-IDF vocab:", stats["tfidf_vocab_size"], "shape:", stats["tfidf_shape"], f"zeros: {stats['tfidf_zero_pct']:.2f}%")
-    print("\n=== MANUAL TF-IDF EXAMPLE ===")
-    print("Index:", stats["example_idx"], "Ticket ID:", stats["example_ticket_id"])
-    print("Raw:", stats["example_raw"])
-    print("Preprocessed:", stats["example_tokens"])
-    print(
-        f"tf={stats['example_refund_count']}/{stats['example_total_terms']}={stats['example_tf_refund']:.6f}, "
-        f"idf=ln(900/{stats['example_df_refund']})={stats['example_idf_refund']:.6f}, "
-        f"tfidf={stats['example_manual_refund']:.6f}"
-    )
-    print("Top 5 terms:", [(t, round(v, 6)) for t, v in stats["example_top5"]])
+    print("Split sizes -> train:", len(train_df), "| test:", len(test_df))
+    print(f"\n=== CLASSIFIER 1: TF-IDF + LOGISTIC REGRESSION (macro-F1={tfidf_res['macro_f1']:.4f}) ===")
+    print(tfidf_res["per_class"].round(4).to_string(index=False))
+    print("\nConfusion Matrix (rows=true, cols=pred):")
+    print(tfidf_res["confusion_matrix"].to_string())
 
 
 if __name__ == "__main__":
