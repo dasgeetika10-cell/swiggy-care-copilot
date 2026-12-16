@@ -66,6 +66,7 @@ def parse_order_dates(series: pd.Series) -> pd.Series:
         return pd.to_datetime(text, format="%d-%m-%Y")
     if text.str.match(r"^\d{4}-\d{2}-\d{2}$").all():
         return pd.to_datetime(text, format="%Y-%m-%d")
+    # Fall back per row across %d-%m-%Y and %Y-%m-%d when inputs mix raw and cleaned dates.
     parsed_dmy = pd.to_datetime(text, format="%d-%m-%Y", errors="coerce")
     parsed_ymd = pd.to_datetime(text, format="%Y-%m-%d", errors="coerce")
     combined = parsed_dmy.fillna(parsed_ymd)
@@ -77,6 +78,7 @@ def parse_order_dates(series: pd.Series) -> pd.Series:
 
 def clean_orders(df: pd.DataFrame) -> pd.DataFrame:
     """Deduplicate raw orders, parse order_date, impute missing values, and flag IQR high-value outliers."""
+    # Keep the first occurrence of each exact duplicate row; impute missing cells from deduplicated medians.
     out = df.drop_duplicates(keep="first").reset_index(drop=True).copy()
     out["order_date"] = parse_order_dates(out["order_date"])
 
@@ -196,6 +198,7 @@ def save_cleaned_outputs(raw_df: pd.DataFrame) -> pd.DataFrame:
     to_save["order_date"] = to_save["order_date"].dt.strftime("%Y-%m-%d")
     to_save.to_csv(CLEAN_ORDERS_PATH, index=False)
 
+    # Save deduplicated IQR fences so single-order inference can reconstruct omitted high-value flags.
     with open(HIGH_VALUE_FENCES_PATH, "w", encoding="utf-8") as f:
         json.dump(fences, f, indent=2)
     return clean_df

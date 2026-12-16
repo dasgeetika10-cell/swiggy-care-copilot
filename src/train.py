@@ -165,6 +165,7 @@ def run_training(
     baseline_specs = {
         "LogisticRegression": Pipeline(
             [
+                # Fit scaler inside the pipeline so CV folds and training never leak test statistics.
                 ("scaler", StandardScaler()),
                 ("clf", LogisticRegression(max_iter=1000, random_state=42)),
             ]
@@ -220,6 +221,7 @@ def run_training(
     )
     rf_grid.fit(X_train, y_train)
 
+    # Pin n_jobs=1 on XGBoost tuning and refit so thread scheduling cannot shift splits across runs.
     xgb_rand = RandomizedSearchCV(
         XGBClassifier(n_jobs=1, random_state=42, eval_metric="logloss"),
         param_distributions={
@@ -303,6 +305,7 @@ def run_training(
         [
             ("scaler", StandardScaler()),
             (
+                # scikit-learn 1.8 uses l1_ratio (0.0=L2, 1.0=L1) with liblinear instead of deprecated penalty.
                 "clf",
                 LogisticRegression(
                     solver="liblinear",
@@ -359,6 +362,7 @@ def run_training(
     )
 
     # Fairness check by matching held-out predictions to city_tier via order_id
+    # Match held-out predictions to original city_tier labels via order_id for fairness checks.
     test_meta = df.loc[X_test.index, ["order_id"]].merge(
         df[["order_id", "city_tier"]],
         on="order_id",

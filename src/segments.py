@@ -11,6 +11,7 @@ from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
 from sklearn.preprocessing import StandardScaler
 
+# Silence Windows joblib/wmic physical-core lookup warnings during K-Means calls.
 os.environ.setdefault("LOKY_MAX_CPU_COUNT", "4")
 
 FEATURES_PATH = Path("data/processed/orders_features.csv")
@@ -29,6 +30,7 @@ CHOSEN_K = 3
 
 def build_customer_table(orders_df: pd.DataFrame) -> pd.DataFrame:
     """Aggregate order-level rows into one verified row per customer_id."""
+    # Ensure customer-level attributes agree across repeated orders before collapsing with .first().
     agreement = orders_df.groupby("customer_id")[SEG_COLS].nunique()
     if not bool((agreement == 1).all().all()):
         raise ValueError("Customer attributes disagree across repeated orders")
@@ -109,6 +111,7 @@ def run_segmentation(
     customers_df["segment"] = customers_df["cluster_id"].map(name_map)
 
     customer_segments = customers_df[["customer_id", "segment"]].copy()
+    # Enforce many_to_one so duplicate customer_id rows in customer_segments fail loudly.
     orders_model = orders_df.merge(
         customer_segments,
         on="customer_id",

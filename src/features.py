@@ -53,6 +53,7 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     out["value_per_item"] = out["order_value_inr"] / out["items_count"]
 
     # Distance bands covering [0, inf)
+    # Start at 0 with include_lowest=True and end at inf so unseen finite distances never yield NaN.
     band = pd.cut(
         out["delivery_distance_km"].astype(float),
         bins=DISTANCE_EDGES,
@@ -71,6 +72,7 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     out["membership_level_code"] = out["membership_level"].map(MEMBERSHIP_MAP).astype(int)
 
     # Stable one-hot columns (drop_first=False) while retaining original nominal labels for reporting
+    # Keep the original city_tier column intact alongside its dummies for Part B fairness, and defer scaling to Part B.
     for col, categories in NOMINAL_CATEGORIES.items():
         if not out[col].isin(categories).all():
             unknown = set(out[col].unique()) - set(categories)

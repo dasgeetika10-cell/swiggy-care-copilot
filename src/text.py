@@ -44,6 +44,8 @@ def clean_text(s: str) -> list[str]:
     if not isinstance(s, str):
         s = "" if s is None else str(s)
     text = s.lower()
+    # Strip URLs before order references so order IDs inside URLs cannot split the URL and leave path tokens behind;
+    # strip order references before generic hashtags so #ORD000123 is handled by the order rule first.
     text = _URL_RE.sub(" ", text)
     text = _ORDER_PHRASE_RE.sub(" ", text)
     text = _ORDER_HASH_RE.sub(" ", text)
@@ -64,6 +66,7 @@ def get_encoder() -> SentenceTransformer:
     """Load and cache the CPU all-MiniLM-L6-v2 sentence encoder."""
     global _ENCODER_CACHE
     if _ENCODER_CACHE is None:
+        # Try the local Hugging Face cache first to avoid offline Hub retry delays.
         try:
             _ENCODER_CACHE = SentenceTransformer(
                 EMBEDDING_MODEL_NAME, device="cpu", local_files_only=True
@@ -104,6 +107,7 @@ def tfidf_manual(
     if not doc_tokens:
         return 0.0
 
+    # Match the exact lowercased term without stemming the query so absent variants return 0.0.
     target = term.lower()
     tf = doc_tokens.count(target) / len(doc_tokens)
     if tf == 0.0:
@@ -213,6 +217,7 @@ def train_tfidf_classifier(
     model_path: Path = TFIDF_MODEL_PATH,
 ) -> dict[str, Any]:
     """Fit TF-IDF + LogisticRegression on preprocessed training tickets and save cleanly."""
+    # Fit TfidfVectorizer on pre-joined tokens so the pickled pipeline stores no __main__.preprocess reference.
     train_text = [" ".join(preprocess(t)) for t in train_df["ticket_text"].tolist()]
     test_text = [" ".join(preprocess(t)) for t in test_df["ticket_text"].tolist()]
 
@@ -358,6 +363,7 @@ def train_mlp_classifier(
         model_path,
     )
 
+    # Verify the checkpoint reloads cleanly under PyTorch 2.6+ weights_only=True with matching probabilities.
     reloaded, reloaded_classes = load_mlp_checkpoint(model_path)
     with torch.no_grad():
         reloaded_probs = torch.softmax(reloaded(X_te), dim=1).cpu().numpy()

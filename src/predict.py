@@ -133,6 +133,7 @@ def _prepare_features(df: pd.DataFrame) -> pd.DataFrame:
     else:
         normalized_flags = []
         for raw_flag, order_val in zip(work["is_high_value_order"].tolist(), work["order_value_inr"].tolist()):
+            # Only omitted/None flags fall back to saved fences; explicit NaN/inf/non-binary values are rejected below.
             if raw_flag is None:
                 ov = float(order_val)
                 normalized_flags.append(int(ov < lower_fence or ov > upper_fence))
@@ -210,6 +211,7 @@ def run_benchmark_and_parity(
     single_total_ms = (time.perf_counter() - t0) * 1000.0
     single_mean_ms = single_total_ms / n_single
 
+    # Use an isolated temporary directory so the benchmark never clobbers files under data/processed/.
     with tempfile.TemporaryDirectory() as tmpdir:
         clean_no_target = Path(tmpdir) / "clean_no_target.csv"
         df.to_csv(clean_no_target, index=False)
