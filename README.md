@@ -47,7 +47,7 @@ swiggy-care-copilot/
 ├── data/
 │   ├── raw/                        # orders.csv, tickets.csv, policies.md
 │   └── processed/                  # orders_clean.csv, high_value_fences.json, orders_features.csv, customer_segments.csv, orders_model.csv, orders_predictions.csv, policy_chunks.jsonl
-├── notebooks/                      # Exploration notebooks (01–05: Part A & Part B, optional)
+├── notebooks/                      # Exploration notebooks (01–06: Parts A, B & E, optional)
 ├── src/
 │   ├── __init__.py
 │   ├── generate_data.py            # Part A (unchanged generator)
