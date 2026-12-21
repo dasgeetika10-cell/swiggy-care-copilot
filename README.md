@@ -1,12 +1,11 @@
 # Swiggy Care Copilot
 
-**Current status:** Parts A–D are complete; Parts E–F are planned.
+**Current status:** Parts A–E are complete; Part F is planned.
 
 ## Overview
 
-Swiggy Care Copilot is a local Python system built on synthetic food-delivery care data. Currently Parts A–D are implemented (raw generation, audit/EDA, cleaning, feature engineering, customer segmentation, refund-risk modelling/inference, ticket classification, and grounded policy RAG); Parts E–F are planned to:
-1. Combine order tools, policy retrieval, and bounded session memory in a single agent (`Part E`), and
-2. Serve predictions, ticket triage, and grounded policy Q&A over a local FastAPI service (`Part F`).
+Swiggy Care Copilot is a local Python system built on synthetic food-delivery care data. Currently Parts A–E are implemented (raw generation, audit/EDA, cleaning, feature engineering, customer segmentation, refund-risk modelling/inference, ticket classification, grounded policy RAG, and the tool-using care agent with session memory); Part F is planned to:
+1. Serve predictions, ticket triage, and grounded policy Q&A over a local FastAPI service, measure batch vs. online latency, and complete the model card (`Part F`).
 
 All data is synthetic and runs entirely locally on CPU with no paid APIs or external services.
 
@@ -33,9 +32,11 @@ Run the commands below in order from the repository root:
 .\.venv\Scripts\python.exe -m src.text
 .\.venv\Scripts\python.exe -m src.rag
 .\.venv\Scripts\python.exe -m src.llm
+.\.venv\Scripts\python.exe -m src.tools
+.\.venv\Scripts\python.exe -m src.agent
 ```
 
-(Additional commands for Parts E–F will be appended as each Part is implemented.)
+(FastAPI serving commands for Part F will be appended when Part F is implemented.)
 
 ## Repository layout
 
@@ -59,9 +60,9 @@ swiggy-care-copilot/
 │   ├── text.py                     # Part C (text cleaning, TF-IDF, MiniLM MLP)
 │   ├── rag.py                      # Part D (policy chunking, embeddings, retrieval)
 │   ├── llm.py                      # Part D (prompt builder, mock LLM, MIN_SCORE)
-│   ├── tools.py                    # Part E (planned)
-│   ├── memory.py                   # Part E (planned)
-│   └── agent.py                    # Part E (planned)
+│   ├── tools.py                    # Part E (order, compensation, risk, policy tools)
+│   ├── memory.py                   # Part E (buffer, key facts, vector recall)
+│   └── agent.py                    # Part E (Perceive-Reason-Act-Observe loop)
 ├── models/                         # segmenter.pkl, model_v1.pkl, model_v2.pkl, ticket_tfidf_v1.pkl, ticket_mlp_v1.pt, model_registry.md
 ├── prompts/
 │   └── system_prompt.md            # Part D (static prompt sections & examples)
@@ -70,7 +71,8 @@ swiggy-care-copilot/
     ├── eda_findings.md             # Part A
     ├── modelling_report.md         # Part B
     ├── text_report.md              # Part C
-    └── rag_report.md               # Part D (Parts E–F reports planned)
+    ├── rag_report.md               # Part D
+    └── agent_report.md             # Part E (Part F api_log.md planned)
 ```
 
 ## Versions used
