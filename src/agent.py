@@ -127,6 +127,27 @@ def _is_greeting_intro(lower_msg: str) -> bool:
     return has_greet and not _has_policy_hint(lower_msg)
 
 
+def _format_prompt_history(
+    session: Memory,
+    history_view: list[dict[str, str]],
+    recalled: list[dict[str, Any]],
+) -> str:
+    """Bundle saved key facts, the <=150-word recent buffer, and recalled turns for ### History."""
+    sections: list[str] = []
+    if session.facts:
+        sections.append(f"Saved facts: {session.format_facts_summary()}")
+    if history_view:
+        recent_lines = [f"{item.get('role', 'user')}: {item.get('text', '')}" for item in history_view]
+        sections.append("Recent conversation:\n" + "\n".join(recent_lines))
+    if recalled:
+        recall_lines = [
+            f"Turn {item['turn']} (score={item['score']:.4f}): {item['text']}"
+            for item in recalled
+        ]
+        sections.append("Recalled turns:\n" + "\n".join(recall_lines))
+    return "\n\n".join(sections)
+
+
 def run_agent(message: str, session: Memory) -> dict[str, Any]:
     """Run Perceive -> Reason -> Act -> Observe and return {'answer': str, 'trace': list}."""
     # ------------------------------------------------------------------ Perceive
@@ -393,10 +414,11 @@ def run_agent(message: str, session: Memory) -> dict[str, Any]:
             )
 
     # ---------------------------------------------------------------- Observe
+    prompt_history = _format_prompt_history(session, history_view, recalled)
     prompt = build_prompt(
         query=raw_text,
         chunks=chunks if sufficient else [],
-        history=history_view,
+        history=prompt_history,
         sufficient=sufficient,
     )
     reply = mock_llm(prompt)
@@ -409,6 +431,7 @@ def run_agent(message: str, session: Memory) -> dict[str, Any]:
         "buffer_words": buffer_words,
         "dropped_turns": dropped_turns,
         "recalled": recalled,
+        "prompt": prompt,
     }
     return {"answer": reply, "trace": trace}
 
@@ -468,8 +491,14 @@ def main() -> None:
             assert meta["dropped_turns"] is True
             assert "Aarav" in out["answer"] and "ORD000266" in out["answer"]
             assert session.get_fact("city") == "Pune"
+            for marker in ("### History", "Saved facts:", "Recent conversation:", "Recalled turns:"):
+                assert marker in meta["prompt"], f"Missing {marker!r} in Turn 11 prompt"
         elif turn_num == 12:
             assert "Turn 6" in out["answer"] and "registered mobile number" in out["answer"]
+            for marker in ("### History", "Saved facts:", "Recent conversation:", "Recalled turns:"):
+                assert marker in meta["prompt"], f"Missing {marker!r} in Turn 12 prompt"
+            assert "Customer city is Pune." in meta["prompt"]
+            assert "How do I change my registered mobile number?" in meta["prompt"]
 
     print("\n=== 8 SINGLE-MESSAGE SCENARIOS ===")
     for idx, msg, expected in SCENARIOS_8:
