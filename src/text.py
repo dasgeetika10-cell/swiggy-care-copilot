@@ -30,13 +30,13 @@ _STEMMER = PorterStemmer()
 _ENCODER_CACHE: SentenceTransformer | None = None
 _CLASSIFIER_CACHE: dict[str, Any] = {}
 
-_ORDER_PHRASE_RE = re.compile(r"\border\s+#?ord\d+\b")
-_ORDER_HASH_RE = re.compile(r"(?:(?<=\s)|^)#ord\d+\b")
-_ORDER_BARE_RE = re.compile(r"\bord\d+\b")
-_URL_RE = re.compile(r"https?://\S+|www\.\S+")
-_MENTION_RE = re.compile(r"@\w+")
-_HASHTAG_RE = re.compile(r"#\w+")
-_NON_ALPHA_RE = re.compile(r"[^a-z\s]")
+_ORDER_PHRASE_RE = re.compile(r"\border\s+#?ord\d+\b")  # Matches the full "order #ord000123" phrase, with an optional #.
+_ORDER_HASH_RE = re.compile(r"(?:(?<=\s)|^)#ord\d+\b")  # Matches a hashtag order ID at the start or after whitespace.
+_ORDER_BARE_RE = re.compile(r"\bord\d+\b")  # Matches a standalone ID such as "ord000123".
+_URL_RE = re.compile(r"https?://\S+|www\.\S+")  # Matches links starting with http://, https://, or www.
+_MENTION_RE = re.compile(r"@\w+")  # Matches mentions such as @support.
+_HASHTAG_RE = re.compile(r"#\w+")  # Matches hashtags such as #late.
+_NON_ALPHA_RE = re.compile(r"[^a-z\s]")  # Matches characters other than lowercase a–z and whitespace.
 
 
 def clean_text(s: str) -> list[str]:

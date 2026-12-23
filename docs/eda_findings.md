@@ -12,7 +12,7 @@
 | `actual_delivery_min` | 4000 | 13.0 | 39.0 | 49.0 | 59.0 | 290.0 | 2.5992 |
 | `restaurant_rating` | 3835 | 2.5 | 3.7 | 4.1 | 4.4 | 5.0 | -0.1368 |
 
-**Most skewed column:** `order_value_inr` is by far the most skewed column (absolute sample skewness `12.5939` vs `2.5992` for `actual_delivery_min`), because log-normal order-value variation combined with 8 injected extreme outliers between `4,500` and `9,000 INR` produces a long upper tail far above the `311.0 INR` median.
+**Most skewed column:** `order_value_inr` had the highest skewness (`12.5939`) because a few very large orders stretched the upper end of the distribution from a median of INR 311 to a maximum of INR 8,874.
 
 ## (b) 1.5 × IQR Outlier Counts
 
@@ -27,7 +27,7 @@ Using `lower_fence = Q1 - 1.5 × IQR` and `upper_fence = Q3 + 1.5 × IQR` on the
 
 ## (c) Numeric Correlations with `refund_requested` (Sorted by `|correlation|`)
 
-Computed on deduplicated orders (`N = 4,000`, pairwise complete for `restaurant_rating` and `customer_age`), excluding `refund_requested` self-correlation (`1.0000`):
+Each correlation uses deduplicated orders with a value for both the feature and `refund_requested`: 3,835 orders for `restaurant_rating`, 3,811 for `customer_age`, and 4,000 for complete columns. The table omits the target’s correlation with itself.
 
 | Rank | Numeric Feature | Pearson Correlation | Absolute Correlation |
 | ---: | --- | ---: | ---: |
@@ -70,4 +70,4 @@ Computed on deduplicated orders (`N = 4,000`, pairwise complete for `restaurant_
 | Rain | 770 | 113 | 14.6753% |
 | Clear | 3230 | 314 | 9.7214% |
 
-Rainy weather (`14.68%` vs `9.72%` clear) and Tier-2 cities (`13.10%` vs `10.05%` Metro) show higher refund rates, consistent with delivery delays driving refund complaints.
+Refund requests were more common in rain than in clear weather (14.68% vs. 9.72%) and in Tier-2 cities than in Metro cities (13.10% vs. 10.05%).

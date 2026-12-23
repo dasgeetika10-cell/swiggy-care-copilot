@@ -69,7 +69,7 @@ Customer-level attributes (`orders_last_90d`, `avg_order_value_inr`, `customer_t
 
 ## 4. Hyperparameter Tuning & Champion Selection
 
-Both ensembles were tuned on the same 5 stratified training folds using **`scoring="average_precision"`**, chosen because positive refund cases are uncommon (`10.69%`) and average precision rewards ranking true refund requests ahead of false alarms across thresholds.
+Refund requests made up 10.69% of training orders, so accuracy alone could hide a model that rarely catches them. I used average precision to reward models that rank actual refund requests near the top. Both models were tuned using the same five stratified folds from the training split.
 
 - **Random Forest (`GridSearchCV`, 27 combinations):** `n_estimators` ∈ `{150, 250, 350}`, `max_depth` ∈ `{4, 6, 8}`, `min_samples_leaf` ∈ `{2, 5, 10}` (`best_params_`: `{'max_depth': 6, 'min_samples_leaf': 2, 'n_estimators': 350}`).
 - **XGBoost (`RandomizedSearchCV`, 20 iterations, `n_jobs=1`, `random_state=42`):** sampled across `n_estimators`, `max_depth`, `learning_rate`, `subsample`, `colsample_bytree`, and `min_child_weight` (`best_params_`: `{'subsample': 0.7, 'n_estimators': 250, 'min_child_weight': 3, 'max_depth': 2, 'learning_rate': 0.02, 'colsample_bytree': 0.7}`).
@@ -95,7 +95,7 @@ Using INR `15` per false positive (proactive check on a non-refund order) and IN
 | 0.50 | 714 | 1 | 67 | 18 | 0.9474 | 0.2118 | 0.3462 | 8,055 |
 
 - **Selected `RISK_THRESHOLD`:** **`0.20`** (recorded in `src/predict.py`), which minimizes total test cost at **INR 6,390** while raising recall from `0.2118` (at `0.50`) to `0.4706`.
-- **Limitation:** Because this threshold comparison was performed directly on the held-out test set as specified by the brief, INR 6,390 is an in-sample threshold selection figure rather than an independent estimate of future deployment cost.
+- **Limitation:** I chose the `0.20` cutoff on the test set, so INR 6,390 is the cost measured on those same orders.
 
 ---
 
@@ -106,7 +106,7 @@ Using INR `15` per false positive (proactive check on a non-refund order) and IN
 Both models used identical training rows and `StandardScaler` inside the pipeline (`l1_ratio=0.0` for L2, `l1_ratio=1.0` for L1):
 - **L2 zero coefficients:** `0` of `40`
 - **L1 zero coefficients:** `17` of `40`
-- **Features removed by L1 (`17`):** `order_value_inr`, `delivery_distance_km`, `promised_eta_min`, `actual_delivery_min`, `customer_age`, `customer_tenure_days`, `order_dayofweek`, `delay_ratio`, `membership_level_code`, `cuisine_category_North Indian`, `payment_mode_Card`, `payment_mode_Cash on Delivery`, `payment_mode_Wallet`, `distance_band_3-6 km`, `distance_band_6-10 km`, `segment_Frequent Value Regulars`, `segment_New Occasional`.
+- **Features with zero L1 coefficients (`17`):** `order_value_inr`, `delivery_distance_km`, `promised_eta_min`, `actual_delivery_min`, `customer_age`, `customer_tenure_days`, `order_dayofweek`, `delay_ratio`, `membership_level_code`, `cuisine_category_North Indian`, `payment_mode_Card`, `payment_mode_Cash on Delivery`, `payment_mode_Wallet`, `distance_band_3-6 km`, `distance_band_6-10 km`, `segment_Frequent Value Regulars`, `segment_New Occasional`.
 
 ### Baseline Random Forest OOB (`0.9031`), Impurity & Test Permutation Importance
 
@@ -123,7 +123,7 @@ Both models used identical training rows and `StandardScaler` inside the pipelin
 | 9 | `restaurant_rating` | 0.0491 | 0.0207 ± 0.0129 |
 | 10 | `promised_eta_min` | 0.0448 | -0.0005 ± 0.0063 |
 
-**Business interpretation:** The top delay features (`delay_ratio`, `delay_min`, `actual_delivery_min`) and `restaurant_rating` make clear operational sense because late deliveries and lower-rated kitchens are the primary triggers for refund requests. When features are shuffled on the test set (`scoring="roc_auc"`), `delay_ratio` (`+0.0417`), `delay_min` (`+0.0293`), `restaurant_rating` (`+0.0207`), `actual_delivery_min` (`+0.0107`), and `customer_tenure_days` (`+0.0078`) carry genuine signal, whereas `order_value_inr` showed little predictive value in this permutation test (`-0.0094 ± 0.0099`), along with `promised_eta_min` (`-0.0005 ± 0.0063`), `delivery_distance_km` (`+0.0015 ± 0.0079`), `value_per_item` (`+0.0026 ± 0.0078`), and `avg_order_value_inr` (`+0.0031 ± 0.0074`) whose impurity ranks are inflated by high-cardinality continuous splits.
+**Business interpretation:** Delivery delays and restaurant ratings make sense as refund-risk signals because they describe the delivery experience, and shuffling `delay_ratio`, `delay_min`, or `restaurant_rating` produced the largest drops in ROC AUC among the features tested. Shuffling `order_value_inr`, `promised_eta_min`, `delivery_distance_km`, `value_per_item`, or `avg_order_value_inr` made little difference or slightly improved the score, so these features showed little added value in this test.
 
 ---
 

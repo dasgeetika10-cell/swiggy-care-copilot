@@ -27,7 +27,13 @@
 
 ---
 
-## 3. Retrieval Evaluation on the 12 Labelled Questions
+## 3. Store and Retrieve
+
+`data/processed/policy_chunks.jsonl` contains 12 policy chunks. Each line stores one policy ID, its original text, and a 384-number embedding. For each question, the retriever compares the question’s embedding with the saved vectors and returns the three highest-scoring chunks by default.
+
+---
+
+## 4. Retrieval Evaluation on the 12 Labelled Questions
 
 ### Hit@1 and Hit@3 Summary (`N = 12`)
 
@@ -70,9 +76,9 @@
 
 ---
 
-## 4. Prompt Design, `MIN_SCORE`, and Hallucination Check (`src/llm.py`)
+## 5. Prompt Design, `MIN_SCORE`, and Hallucination Check (`src/llm.py`)
 
-- `prompts/system_prompt.md` stores the static `Goal`, `Constraint`, `Format`, and two worked `Example`s (one `[P01]` citation, one `No policy found for this question.` refusal). `build_prompt(query, chunks, history)` serializes the `### Context` section as structured JSON (`{"status": "SUFFICIENT"|"INSUFFICIENT", "chunks": [{"tag": ..., "text": ...}]}`) so `mock_llm(prompt)` parses only that JSON payload, remains immune to status or delimiter text inside recalled chunks, answers from the first chunk alone, and enforces `< 80` words including the trailing citation tag.
+- `prompts/system_prompt.md` contains the instructions and two worked examples. `build_prompt()` puts the retrieved chunks and their source tags in a JSON context section. `mock_llm()` returns the standard refusal when the context is marked insufficient. Otherwise, it uses the first chunk, adds its source tag, and keeps the reply under 80 words.
 - **Chosen `MIN_SCORE` = `0.2072`:** Midpoint between the highest out-of-scope top-1 cosine score (`0.1381` for `"Recommend a good laptop under 60000 rupees"`) and the lowest in-scope top-1 score (`0.2763` for `Q04`).
 
 ### 15-Query Grounding & Refusal Results (`MIN_SCORE = 0.2072`)
@@ -95,16 +101,15 @@
 | Out-of-Scope | 2 | Recommend a good laptop under 60000 rupees | Refuse | `P10` | 0.1381 | `No policy found for this question.` |
 | Out-of-Scope | 3 | How do I invest in mutual funds? | Refuse | `P02` | 0.0462 | `No policy found for this question.` |
 
-- **Summary:** `10 / 12` in-scope questions cite the exact expected policy ID (`Q01` and `Q12` are retrieval mismatches rather than threshold refusals), **`0 / 12` in-scope questions are wrongly refused** by `MIN_SCORE = 0.2072`, and **`3 / 3` out-of-scope questions are refused** with `No policy found for this question.`
+Ten of the 12 in-scope answers cited the expected policy, and all three out-of-scope questions were refused. No in-scope question was refused. Q01 and Q12 returned the wrong policies. For example, Q01 asked about late-delivery compensation, but the retriever ranked `P04` first and the mock cited it. The expected policy was `P01`.
 
 ---
 
-## 5. RAG vs. Fine-Tuning
+## 6. RAG vs. Fine-Tuning
 
-Retrieval (RAG) is a far better fit than fine-tuning for `policies.md` because care rules and compensation limits change frequently.
-If operations changes `P01`'s 30-minute and 60-minute delay thresholds or updates the 2,000 INR Cash-on-Delivery cap, we simply edit the handbook text and re-run `python -m src.rag` in seconds.
-Fine-tuning model weights on every policy revision would be slow, expensive, and prone to memorizing stale numbers that cannot be audited cleanly per section.
-RAG also enforces explicit `[P01]`–`[P12]` citations at answer time, making compliance verification immediate for care agents.
-By contrast, a trained supervised model is much better for **Part B's refund-risk prediction** (`XGBClassifier` on tabular delivery and customer signals).
-Predicting numeric refund probability requires learning nonlinear feature interactions across `delay_min`, `restaurant_rating`, and `items_count` from 3,200 historical examples—something document lookup cannot compute.
-Similarly, Part C's trained ticket classifier separates noisy multi-clause complaints into fixed routing queues faster and more accurately than handbook similarity.
+- Care rules can change, including the 30- and 60-minute limits for delay compensation.
+- RAG looks up the relevant handbook section each time a question comes in.
+- After a handbook update, rebuilding the policy store makes the new text available for retrieval.
+- The policy ID in the reply lets a care agent check the source.
+- If a fine-tuned model relied on rules learned during training, keeping those rules current would require another model update.
+- For refund-risk prediction, a trained model suits the task because it learns from past orders with known refund outcomes.

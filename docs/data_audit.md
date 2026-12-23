@@ -58,18 +58,18 @@
 1. **Exact deduplication:** Dropped 80 exact duplicate rows (`keep="first"`), leaving **4,000** rows with unique `order_id` values.
 2. **Date parsing:** Converted `order_date` from raw `DD-MM-YYYY` text using explicit format `%d-%m-%Y` and persisted cleaned dates to `data/processed/orders_clean.csv` in ISO `%Y-%m-%d` format.
 3. **Missing value imputation:**
-   - `restaurant_rating` (165 missing after deduplication): filled with the **median (`4.1`)** rather than the mean (`4.0841`) because restaurant ratings are bounded (`2.5` to `5.0`), slightly left-skewed (`-0.1368`), and recorded in `0.1`-point increments; the median preserves an exact observed rating value and resists extreme low-rating skew.
-   - `customer_age` (189 missing after deduplication): filled with the **median (`41.0`)** rather than the mean (`40.8670`) because customer age is bounded (`18` to `65`) and integer-valued in the generator; the median provides a robust central age without creating fractional ages.
+   - Filled 165 missing `restaurant_rating` values with the median of `4.1`, a typical rating that is less affected by unusually low scores.
+   - Filled 189 missing `customer_age` values with the median of `41` years, a typical age that keeps the filled values in whole years.
 4. **High-value outlier flagging (`is_high_value_order`):**
    - Computed 1.5×IQR fences on deduplicated `order_value_inr`: `Q1 = 245.0 INR`, `Q3 = 429.0 INR`, `IQR = 184.0 INR`, `lower_fence = -31.0 INR`, `upper_fence = 705.0 INR`.
    - Flagged **410** orders (`order_value_inr > 705.0`) in `is_high_value_order` and saved the fences to `data/processed/high_value_fences.json` for inference consistency.
-   - **Why retaining flagged orders is right:** The 410 flagged orders include roughly 10% of the dataset—mostly legitimate large-basket orders from higher-AOV customers—alongside the 8 injected extreme values (`4,500–9,000 INR`). Deleting all 410 rows would silently remove an entire valid customer spending tier and distort downstream refund-risk calibration, whereas flagging them preserves the true order mix while letting models account for high-value behavior.
+   - **Why retaining flagged orders is right:** The IQR rule flagged 410 of 4,000 orders, including the eight injected extreme values. A high price alone is not a reason to discard an order, so I kept all rows and marked the flagged orders with `is_high_value_order`.
 
 - **Cleaned output (`data/processed/orders_clean.csv`):** **4,000 rows × 22 columns**, **0 missing cells**, **4,000 unique `order_id` values**.
 
 ## 5. Feature Engineering Audit (`build_features`)
 
-- **Distance bands (`distance_band`):** Binned `delivery_distance_km` (observed range `0.4` to `14.0` km) using manually chosen edges `[0.0, 3.0, 6.0, 10.0, inf]` with `include_lowest=True` and right-closed intervals (`[0.0, 3.0]`, `(3.0, 6.0]`, `(6.0, 10.0]`, `(10.0, inf)`), producing `0-3 km` (1,525 orders), `3-6 km` (1,725), `6-10 km` (654), and `10+ km` (96) with zero missing assignments and full coverage for any unseen nonnegative distance.
-- **Ordinal encoding (`membership_level_code`):** Mapped `Basic -> 0`, `Silver -> 1`, `Gold -> 2`. Alphabetical integer encoding would be wrong because it sorts `Basic`, `Gold`, `Silver` (`0, 1, 2`), falsely placing `Gold` between `Basic` and `Silver`. Defining the explicit mapping preserves the monotonic business hierarchy `Basic < Silver < Gold` for linear and distance-based models.
-- **Scaling deferred to modelling (leakage prevention):** Scaling numeric features inside `build_features` would leak test-set means and standard deviations into training whenever scaling is computed across all 4,000 rows; deferring `StandardScaler` to the Part B training pipeline keeps test statistics strictly out of the fitted transformation. As a known simplification prescribed by the brief, the Part A imputation medians, IQR fences, and Part B customer segmentation use all rows in the dataset.
+- **Distance bands (`distance_band`).** Used edges at 0, 3, 6, and 10 km, with no upper limit on the last band. The four bands contained 1,525, 1,725, 654, and 96 orders, with no missing assignments.
+- **Membership (`membership_level_code`).** Alphabetical numbering would put Gold before Silver and give Silver a higher code. I used `Basic = 0`, `Silver = 1`, and `Gold = 2` to preserve the membership ranking.
+- **Scaling.** The logistic regression pipeline learns its scaling values from the training data, or from the training fold during cross-validation. As specified in the brief, the imputation medians, IQR fences, and customer segmentation use all rows.
 - **Feature output (`data/processed/orders_features.csv`):** **4,000 rows × 44 columns**, **0 missing cells**.
