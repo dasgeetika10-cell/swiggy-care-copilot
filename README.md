@@ -25,7 +25,7 @@ python -m venv .venv
 
 ## How to reproduce
 
-Run these commands in order from the repository root to regenerate all derived data, models, evaluation tables, and local API logs:
+Run these commands to rebuild the data and models and print the evaluation results. The reports in `docs/` record those outputs. To reproduce the HTTP examples, start Uvicorn and send the request bodies shown in `docs/api_log.md`.
 
 ```powershell
 .\.venv\Scripts\python.exe src/generate_data.py
@@ -47,12 +47,12 @@ To launch the local API service on localhost:
 .\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-- `src.data` & `src.features` produce `docs/data_audit.md`, `docs/eda_findings.md`, `orders_clean.csv`, `high_value_fences.json`, and `orders_features.csv`.
-- `src.segments` & `src.train` produce `customer_segments.csv`, `orders_model.csv`, `segmenter.pkl`, `model_v1.pkl`, `model_v2.pkl`, and the tables in `docs/modelling_report.md`.
-- `src.text` produces `ticket_tfidf_v1.pkl`, `ticket_mlp_v1.pt`, and the tables in `docs/text_report.md`.
-- `src.rag` & `src.llm` produce `data/processed/policy_chunks.jsonl` and the retrieval/refusal tables in `docs/rag_report.md`.
-- `src.tools` & `src.agent` produce the 12-turn transcript and 8-scenario results in `docs/agent_report.md`.
-- `src.predict` and the running Uvicorn server supply the benchmark, parity checks, and HTTP pairs in `docs/api_log.md`.
+- `src.data` & `src.features` save `orders_clean.csv`, `high_value_fences.json`, and `orders_features.csv` and print the audit and EDA summaries recorded in `docs/data_audit.md` and `docs/eda_findings.md`.
+- `src.segments` & `src.train` save `customer_segments.csv`, `orders_model.csv`, `segmenter.pkl`, `model_v1.pkl`, and `model_v2.pkl` and print the tables recorded in `docs/modelling_report.md`.
+- `src.text` saves `ticket_tfidf_v1.pkl` and `ticket_mlp_v1.pt` and prints the metrics and errors recorded in `docs/text_report.md`.
+- `src.rag` & `src.llm` save `data/processed/policy_chunks.jsonl` and print the retrieval and refusal results recorded in `docs/rag_report.md`.
+- `src.tools` & `src.agent` print the 12-turn transcript and 8-scenario results recorded in `docs/agent_report.md`.
+- `src.predict` prints the latency benchmark and parity checks, while Uvicorn serves the endpoints logged in `docs/api_log.md`.
 
 ## Repository layout
 
@@ -137,36 +137,36 @@ swiggy-care-copilot/
 - **Metrics:** Champion `Tuned XGBoost` achieves `0.7962` test ROC AUC, `0.4833` test average precision, `0.3462` F1 at `0.50`, and `0.4188` F1 (`47.06%` recall, `37.74%` precision, `6,390 INR` test cost) at `RISK_THRESHOLD = 0.20`. Ticket router `MiniLM + PyTorch MLP` achieves `0.9667` test macro-F1.
 - **Fairness findings (`city_tier` at `RISK_THRESHOLD = 0.20`):** On the `800`-order test split (`634` Metro with `67` positives; `166` Tier-2 with `18` positives), Tier-2 orders are flagged at `19.88%` vs. `11.51%` in Metro (demographic parity gap `0.0837`), with recall `0.5556` vs. `0.4478` (gap `0.1078`), FPR `0.1554` vs. `0.0758` (gap `0.0796`), and precision `0.3030` vs. `0.4110` (gap `0.1079`). Because Tier-2 has only `18` positive test cases, these gaps are indicative only.
 - **Known limitations:**
-  - The refund-risk model uses post-delivery `actual_delivery_min` (`delay_min`, `delay_ratio`), so it applies at/after delivery rather than pre-checkout.
-  - The order-level 80/20 split shares `468` customers across train and test, so metrics reflect repeat-customer generalization rather than strictly unseen cohorts.
-  - Ticket texts come from fixed synthetic templates (`105` of `180` test tickets match a training cleaned text), which inflates classifier F1 relative to unconstrained customer phrasing.
-  - `RISK_THRESHOLD = 0.20` was chosen on the test set per brief instructions, and `mock_llm` is a deterministic text-extraction stub rather than a generative LLM.
-- **Human-oversight rule:** Per Policy `P12` and this model card, **every order flagged as high refund risk (`probability >= 0.20`) and every compensation or refund rejection must be reviewed by a human care executive before any automatic denial or payout action is finalized.** Predictions serve solely to prioritize human inspection queues.
+  - The refund-risk model uses `actual_delivery_min` (`delay_min`, `delay_ratio`), so it runs at or after delivery rather than at checkout.
+  - Because the 80/20 order split shares `468` customers across train and test, test metrics include repeat customers rather than only brand-new customers.
+  - Ticket texts come from fixed synthetic templates (`105` of `180` test tickets matched a cleaned training ticket, so performance on free-form customer messages remains untested).
+  - `RISK_THRESHOLD = 0.20` was chosen on the test set per brief instructions, and `mock_llm` is a rule-based reply helper rather than a generative LLM.
+- **Human-oversight rule:** Policy `P12` calls for human review of high-risk orders (`probability >= 0.20`) before any automatic rejection. This local demo returns the risk flag and policy reference for review rather than triggering a blocking approval queue.
 
 ## Monitoring and retraining
 
-The following signals and numeric triggers are **proposed operational monitoring rules** for a production deployment (not active background jobs in this local demo):
+The signals and triggers below are **proposed rules** for production monitoring (no background jobs run in this local demo):
 
-1. **Weekly refund-rate shift (target drift):** Trigger data review and model retraining if the observed weekly refund rate shifts by **`>= 3` percentage points** from the `10.68%` training baseline (outside `7.68%`–`13.68%`) across **two consecutive weeks**.
-2. **Delivery delay distribution shift (feature drift):** Trigger feature re-calibration and model retraining if weekly median `delay_min` increases by **`>= 10` minutes** over the training baseline across **two consecutive weeks**, or if Tier-2 vs. Metro FPR gap widens beyond **`0.10`**.
-3. **Ticket category mix shift (concept/routing drift):** Trigger ticket classifier re-evaluation and retraining if any of the six category shares shifts by **`>= 10` percentage points** (from the `16.67%` balanced baseline) across **two consecutive weeks**, or if routing confidence falls below `0.60` on `>= 15%` of weekly tickets.
-4. **Policy handbook updates (RAG index refresh):** Re-run `python -m src.rag` and `python -m src.llm` immediately whenever `data/raw/policies.md` is edited so `policy_chunks.jsonl` and `MIN_SCORE` stay synchronized with live policy thresholds.
+1. **Weekly refund-rate shift:** Trigger retraining if the observed weekly refund rate shifts by **at least 3 percentage points** from the `10.69%` training baseline (`342` of `3,200` training orders) across **two consecutive weeks**.
+2. **Delivery delay shift:** Trigger retraining if weekly median `delay_min` reaches **22 minutes or more** (up from the **12-minute** training median) across **two consecutive weeks**, or if the Tier-2 vs. Metro FPR gap widens beyond `0.10`.
+3. **Ticket category mix shift:** Trigger retraining if any of the six category shares shifts by **at least 10 percentage points** (from the `16.67%` balanced baseline) across **two consecutive weeks**, or if routing confidence falls below `0.60` on `15%` or more of weekly tickets.
+4. **Policy handbook updates (RAG store refresh, separate from retraining):** Re-run `python -m src.rag` and `python -m src.llm` whenever `data/raw/policies.md` is edited so `policy_chunks.jsonl` updates and the `MIN_SCORE` refusal cutoff is checked.
 
 ## Versioning
 
-- **Belongs in Git:** Source code (`src/*.py`, `app.py`), prompt templates (`prompts/system_prompt.md`), pinned environment manifest (`requirements.txt`), documentation (`README.md`, `docs/*.md`), and the lightweight metadata registry (`models/model_registry.md`).
-- **Belongs in a data-and-model version control system (such as DVC) in production:** Raw and derived tabular datasets (`data/raw/*.csv`, `data/processed/*.csv`, `data/processed/policy_chunks.jsonl`) and binary model artifacts (`models/*.pkl`, `models/*.pt`). *(For this self-contained capstone deliverable, the generated CSVs, JSONL store, and small `.pkl`/`.pt` files are committed directly on `main` so the single GitHub repository reproduces end-to-end without external storage links.)*
-- **Why code alone cannot reproduce a trained model:** A serialized model depends on the exact training data snapshot (`orders_model.csv`, `tickets.csv`), derived preprocessing state (`high_value_fences.json`, `segmenter.pkl`), random seeds (`2604`, `42`), cutoff/hyperparameter configuration (`RISK_THRESHOLD`, `MIN_SCORE`), and pinned library versions (`scikit-learn==1.8.0`, `xgboost==3.4.1`, `torch==2.12.0`); changing any one of those alters splits, tree splits, or embedding/checkpoint behavior even when the Python source code is identical.
+- **Belongs in Git:** Source code (`src/*.py`, `app.py`), prompt templates (`prompts/system_prompt.md`), pinned environment manifest (`requirements.txt`), documentation (`README.md`, `docs/*.md`), and the metadata registry (`models/model_registry.md`).
+- **Belongs in a data-and-model version control system (such as DVC) in production:** Raw and derived tabular datasets (`data/raw/*.csv`, `data/processed/*.csv`, `data/processed/policy_chunks.jsonl`) and saved model files (`models/*.pkl`, `models/*.pt`). *(For this self-contained capstone deliverable, generated CSVs, JSONL, and small model files are committed directly on `main` so one repository reproduces end-to-end.)*
+- **Why code alone cannot reproduce model decisions:** Keep the exact training data, preprocessing, seeds, model settings, and package versions so the model can be reproduced. Version the risk and retrieval cutoffs alongside the artifacts because they control how the app uses the scores.
 
 ## Responsible AI checklist
 
-| Item | Status | Evidence or Reason (Distinguishing Proposed vs. Active in Local Demo) |
+| Item | Status | Evidence or Reason |
 | --- | --- | --- |
-| 1. Data representativeness | **Not met** | Built solely on synthetic data (`src/generate_data.py`, `SEED = 2604`) with fixed distributions and 8 ticket templates per class rather than real Swiggy traffic (`docs/data_audit.md`, `docs/text_report.md`). |
-| 2. Missing data and outliers handled | **Met** | Exact duplicates (`80` rows) dropped, missing `restaurant_rating` (`165`) and `customer_age` (`189`) imputed with medians, and `410` high-value IQR outliers flagged (`is_high_value_order`) rather than deleted (`src/data.py`, `docs/data_audit.md`). |
-| 3. Bias evaluated on all groups | **Met** *(with caveat)* | Evaluated on `city_tier` (`Metro` vs. `Tier-2`) for demographic parity, recall, FPR, and precision (`src/train.py`, `docs/modelling_report.md`); no other demographic attributes exist in the schema, and `Tier-2` has only `18` test positives. |
+| 1. Data representativeness | **Not met** | Built solely on synthetic data (`src/generate_data.py`, `SEED = 2604`) with fixed distributions and 8 ticket templates per class rather than real customer traffic (`docs/data_audit.md`, `docs/text_report.md`). |
+| 2. Missing data and outliers handled | **Met** | Exact duplicates (`80` rows) dropped, missing `restaurant_rating` (`165`) and `customer_age` (`189`) filled with medians, and `410` high-value IQR orders flagged (`is_high_value_order`) rather than deleted (`src/data.py`, `docs/data_audit.md`). |
+| 3. Bias evaluated on all groups | **Met** *(for the required city-tier comparison)* | Compared Metro and Tier-2 on flag rates, recall, false-positive rates, and precision (`docs/modelling_report.md`). Age groups were outside this evaluation. Tier-2 had only 18 positive test cases. |
 | 4. Stability under cross-validation | **Met** | 5-fold stratified CV ROC AUC (`0.7624 ± 0.0248` LR, `0.7281 ± 0.0267` RF, `0.7164 ± 0.0162` XGBoost) and CV `average_precision` (`0.4030` RF vs. `0.4129` XGBoost) reported in `docs/modelling_report.md`. |
-| 5. Explainability | **Met** | L1 vs. L2 coefficient sparsity, RF OOB/impurity and test permutation importance (`docs/modelling_report.md`), manual TF-IDF arithmetic (`docs/text_report.md`), explicit `[Pxx]`/`[MEMORY]` citations (`docs/rag_report.md`), and step-by-step tool traces (`docs/agent_report.md`). |
-| 6. Privacy | **Met** | Synthetic IDs and records only; zero real PII, API keys, tokens, or credentials stored anywhere in the repository; FastAPI `Memory` sessions live only in local RAM (`app.py`, `src/memory.py`). |
-| 7. Human oversight for high-risk decisions | **Not met** *(proposed rule only)* | Policy `P12` and the Model Card mandate human review before rejecting orders flagged at `>= 0.20`, but this local FastAPI demo only returns JSON flags and traces without a live human-review workflow or blocking approval queue (`app.py`, `README.md`). |
-| 8. Continuous monitoring | **Not met** *(proposed triggers only)* | Monitoring signals and numeric retraining triggers (`3 pp` refund-rate shift, `10 min` delay shift, `10 pp` ticket-mix shift) are documented above as proposed rules; no telemetry dashboard or automated retraining scheduler is running in this local demo. |
+| 5. Explainability | **Met** | Shown via L1/L2 feature weights and permutation importance (`docs/modelling_report.md`), manual TF-IDF arithmetic (`docs/text_report.md`), explicit `[Pxx]`/`[MEMORY]`/`[MODEL]` citations (`docs/rag_report.md`), and step-by-step tool traces (`docs/agent_report.md`). |
+| 6. Privacy | **Met** | Only synthetic records are used; no real customer PII, API keys, or tokens are stored; FastAPI `Memory` sessions stay in local RAM (`app.py`, `src/memory.py`). |
+| 7. Human oversight for high-risk decisions | **Not met** *(proposed rule only)* | Policy `P12` and the Model Card call for human review before rejecting high-risk orders (`>= 0.20`), but this local demo only returns JSON flags and traces without a blocking approval queue (`app.py`, `README.md`). |
+| 8. Continuous monitoring | **Not met** *(proposed triggers only)* | Monitoring baselines and retraining triggers (`3 pp` refund-rate shift, `>= 22 min` weekly median delay, `10 pp` ticket-mix shift) are documented above as proposed rules with no live scheduler running. |

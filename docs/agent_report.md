@@ -7,18 +7,20 @@
 
 ## 1. Implemented Rule Table (`src/agent.py`)
 
-`run_agent(message, session)` executes **Perceive -> Reason -> Act -> Observe**, selecting the first matching rule in priority order:
+`run_agent(message, session)` executes **Perceive -> Reason -> Act -> Observe**, records `ticket_category` in session metadata (and in some trace entries’ `thought` text), and picks tools using the priority rules below:
 
 | Priority | Input or Intent | Tools Called | Primary Answer Source & Grounding |
 | ---: | --- | --- | --- |
-| 1 | Empty/whitespace-only message, or malformed ID candidate (`ID_CANDIDATE_RE` failing `^ORD[0-9]{6}$`, ignoring words like `order`) | None (`trace = []`) | Direct polite validation reply |
-| 2a | Well-formed but unknown explicit ID | `get_order_details` once | Direct polite not-found refusal |
-| 2b | Verified known explicit ID (risk request, policy+order question, or delay lookup) | `get_order_details`, `check_delay_compensation` (+ `predict_refund_risk` for risk, or `search_policy` for whole-word policy cues) | `[MODEL]` (attributing `model_v2`, `P01`, `P12`) for risk; top handbook chunk (`>= MIN_SCORE`, else refusal) for policy+order; `[P01]` summary otherwise |
-| 3 | Recall of earlier question (`what did I ask...`, `earlier...`) without explicit ID | None (`trace = []`) | Top vector-memory match (`Turn N`) tagged `[MEMORY]` |
-| 4 | Recall of customer identity or last discussed order without explicit ID | None (`trace = []`) | Session key facts (`name`, `city`, `last_order_id`) tagged `[MEMORY]` |
-| 5 | Lateness or compensation follow-up with remembered `last_order_id` | `get_order_details`, `check_delay_compensation` | First chunk `[P01]` with verified ID, delay minutes, and INR credit |
-| 6 | Greeting or profile self-introduction without order/policy request | None (`trace = []`) | Stored greeting/profile facts tagged `[MEMORY]` |
-| 7 | General policy question or complaint | `search_policy` | Top-3 chunks gated by `MIN_SCORE = 0.2072` (`No policy found for this question.` if below) |
+| 1 | Empty/whitespace message, or bad order ID (such as `ORD00026`, ignoring words like `order`) | None (`trace = []`) | Direct polite reply |
+| 2a | Well-formed order ID (`ORDxxxxxx`) missing from records | `get_order_details` once | Direct polite not-found refusal |
+| 2b | **Order ID found in the records — risk request** (beats policy if both cues appear) | `get_order_details`, `check_delay_compensation`, `predict_refund_risk` | `[MODEL]` first chunk attributing `model_v2`, `P01`, and `P12` |
+| 2c | **Order ID found in the records — policy question** | `get_order_details`, `check_delay_compensation`, `search_policy` | Top handbook chunk if score `>= MIN_SCORE`, else `No policy found for this question.` |
+| 2d | **Order ID found in the records — order summary / delay** | `get_order_details`, `check_delay_compensation` | `[P01]` order summary (delay minutes and INR credit) |
+| 3 | Question asking what the user asked earlier (no order ID) | None (`trace = []`) | Top recalled past turn (`Turn N`) tagged `[MEMORY]` |
+| 4 | Question recalling user identity or last order (no order ID) | None (`trace = []`) | Saved key facts (`name`, `city`, `last_order_id`) tagged `[MEMORY]` |
+| 5 | Follow-up about lateness or compensation using remembered order | `get_order_details`, `check_delay_compensation` | `[P01]` delay and INR credit for the remembered order |
+| 6 | Greeting or profile introduction without an order or policy request | None (`trace = []`) | Saved greeting/profile facts tagged `[MEMORY]` |
+| 7 | **Any remaining message** | `search_policy` | Top-3 chunks gated by `MIN_SCORE = 0.2072` (`No policy found for this question.` if below) |
 
 ---
 
@@ -33,6 +35,8 @@
 ---
 
 ## 3. 12-Turn Scripted Session Transcript
+
+The word count covers the recent conversation sent to the prompt, before the current message is added. When older turns fall outside that view, their saved facts and searchable user messages remain available. Every prompt also includes saved key facts, that trimmed conversation view, and recalled turns inside `### History` when available.
 
 | Turn | User Message | Tools Called | Prompt Buffer Words | Older Turns Dropped? | Recalled Past Turns (Turn, Cosine) | Answer & Supplying Component |
 | ---: | --- | --- | ---: | --- | --- | --- |
@@ -75,9 +79,9 @@
 
 ## 5. Single Agent vs. Multi-Agent Design
 
-A single rule-driven agent fits this system because all four tools are fast, deterministic local calls sharing one in-memory `Memory` session and one deterministic `mock_llm` synthesizer.
-Adding inter-agent handoffs here would create latency and serialization overhead without improving accuracy on a four-tool care workflow.
-I would split into multiple agents if operations expanded to independent, high-volume teams with separate SLAs, live external APIs (payment gateways, restaurant POS, rider GPS), or multi-step escalation approvals.
-In that split, a **Triage & Memory Agent** would parse intent, extract order IDs, and pass `{intent, order_id, session_facts, recalled_turns}` to the specialists.
-An **Order & Risk Agent** would look up live order status, compute compensation, and score refund risk, handing `{order_summary, compensation_inr, risk_flag}` to an **Escalation & Policy Agent** (or running alongside a **Policy RAG Agent**).
-Finally, a **Response Composer Agent** would merge the specialist outputs into one customer-facing reply under strict policy and human-oversight rules.
+- One agent is enough here because order checks, policy lookup, and memory are part of the same care conversation.
+- It can carry a verified order ID from one message to the next.
+- I would split the workflow if order checks and escalations needed separate systems or approval steps.
+- An Order Support Agent would pass the verified order ID, delay, compensation, and risk flag to a Policy and Escalation Agent.
+- The Policy and Escalation Agent would add the relevant policy and flag cases that need human review.
+- The care reply would include the verified order facts, the policy source, and the next step.

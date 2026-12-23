@@ -220,7 +220,7 @@ All three non-finite JSON values are rejected safely with HTTP `422` (`_sanitize
 }
 ```
 
-### Call 3 (Invalid payload rejection) — blank `ticket_text` — HTTP `422` (`14.63 ms`)
+### Call 3 (Invalid payload rejection) — blank `ticket_text` — HTTP `422` (`16.16 ms`)
 **Request JSON:**
 ```json
 {
@@ -236,7 +236,7 @@ All three non-finite JSON values are rejected safely with HTTP `422` (`_sanitize
       "loc": ["body", "ticket_text"],
       "msg": "Value error, ticket_text must not be blank",
       "input": "   ",
-      "ctx": {"error": {}}
+      "ctx": {"error": "ticket_text must not be blank"}
     }
   ]
 }
@@ -245,6 +245,8 @@ All three non-finite JSON values are rejected safely with HTTP `422` (`_sanitize
 ---
 
 ## 4. `POST /ask` Real HTTP Calls (Session Isolation & Validation)
+
+Note the two kinds of rejection below: a blank `session_id` returns HTTP `422` because the request fails schema validation before reaching the agent, whereas an unknown order ID (`ORD999999`) returns HTTP `200` because `/ask` received a valid request and the agent politely replied that it could not find the order.
 
 ### Call 1 — Introduce user in `sess-a` — HTTP `200` (`109.49 ms`)
 **Request JSON:**
@@ -472,7 +474,7 @@ All three non-finite JSON values are rejected safely with HTTP `422` (`_sanitize
 }
 ```
 
-### Call 7 (Invalid payload rejection) — blank `session_id` — HTTP `422` (`16.48 ms`)
+### Call 7 (Invalid payload rejection) — blank `session_id` — HTTP `422` (`15.52 ms`)
 **Request JSON:**
 ```json
 {
@@ -489,7 +491,7 @@ All three non-finite JSON values are rejected safely with HTTP `422` (`_sanitize
       "loc": ["body", "session_id"],
       "msg": "Value error, session_id must not be blank",
       "input": "   ",
-      "ctx": {"error": {}}
+      "ctx": {"error": "session_id must not be blank"}
     }
   ]
 }
@@ -502,6 +504,8 @@ All three non-finite JSON values are rejected safely with HTTP `422` (`_sanitize
 **Command run:** `.\.venv\Scripts\python.exe -m src.predict`  
 **Environment:** CPU-only (`Intel64 Family 6 Model 158 Stepping 10, GenuineIntel`, 8 logical cores). `warm_up()` preloaded `model_v2.pkl`, `segmenter.pkl`, `customer_segments.csv`, and `high_value_fences.json` once before timing began.
 
+The examples above time local HTTP requests. The table below times the Python prediction functions with the models already loaded. Batch timing includes reading and writing the CSV.
+
 | Mode | Orders Scored | Total Time (ms) | Mean Time per Order (ms) |
 | --- | ---: | ---: | ---: |
 | Real-time (`predict_one`, 100 warm calls) | 100 | 7,589.00 | 75.8900 |
@@ -511,4 +515,6 @@ All three non-finite JSON values are rejected safely with HTTP `422` (`_sanitize
   - In-memory `predict_batch` vs. `predict_one`: max `|diff| = 0.000e+00` (`<= 1e-9` required).
   - Re-read `data/processed/orders_predictions.csv` vs. in-memory `predict_batch`: max `|diff| = 8.674e-17` (`<= 1e-6` required).
 
-**When to use each mode:** Use **batch scoring** (`predict_batch`, `0.1003 ms/order`) for scheduled hourly or nightly proactive outreach—scanning thousands of recently delivered orders to build a priority review queue before customers file tickets. Use **real-time scoring** (`predict_one` behind `POST /predict-risk` and `predict_refund_risk`, `75.8900 ms/order`) inside live care chats and interactive escalation checks where an agent needs an immediate risk flag for one specific order. Batch scoring amortizes pandas DataFrame construction and XGBoost dispatch across all rows at once, whereas real-time scoring avoids queuing delay for single-order decisions.
+- Use batch scoring to build a nightly review queue from recently delivered orders.
+- Use single-order scoring during a care chat when an agent needs the risk flag for one order.
+- Batch scoring spreads the processing work across many orders, while single-order scoring returns a result without waiting for a batch.
